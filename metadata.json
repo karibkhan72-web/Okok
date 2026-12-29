@@ -1,0 +1,10 @@
+{
+  "name": "Remix Remix The Hot Seat",
+  "description": "Do you think you can beat Gemini in a debate? Go toe-to-toe for 90 seconds, get a scorecard, and export the spiciest segment of your debate.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

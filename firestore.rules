@@ -1,0 +1,192 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAllowedJudgeModel(model) {
+      return model in [
+        'gemini-4-hydrogen',
+        'gemini-2.5-flash',
+        'gemini-2.5-pro'
+      ];
+    }
+
+    function isValidScore(value) {
+      return value is number && value >= 0 && value <= 100;
+    }
+
+    function isValidVerdict(v) {
+      return v is map
+        && v.keys().hasAll([
+          'winner',
+          'headline',
+          'ruling',
+          'scorecard',
+          'cracks',
+          'spiciestExchange',
+          'talkingPoints'
+        ])
+        && v.keys().hasOnly([
+          'winner',
+          'headline',
+          'ruling',
+          'scorecard',
+          'cracks',
+          'spiciestExchange',
+          'talkingPoints'
+        ])
+        && v.winner in ['USER', 'GEMINI', 'DRAW']
+        && v.headline is string && v.headline.size() <= 240
+        && v.ruling is string && v.ruling.size() <= 1500
+        && v.scorecard is list && v.scorecard.size() <= 8
+        && v.cracks is list && v.cracks.size() <= 8
+        && v.spiciestExchange is map
+        && v.spiciestExchange.keys().hasAll(['startSec', 'endSec', 'userQuote', 'geminiQuote', 'caption'])
+        && v.spiciestExchange.keys().hasOnly(['startSec', 'endSec', 'userQuote', 'geminiQuote', 'caption'])
+        && v.spiciestExchange.startSec is number && v.spiciestExchange.startSec >= 0 && v.spiciestExchange.startSec <= 300
+        && v.spiciestExchange.endSec is number && v.spiciestExchange.endSec >= 0 && v.spiciestExchange.endSec <= 300
+        && v.spiciestExchange.userQuote is string && v.spiciestExchange.userQuote.size() <= 400
+        && v.spiciestExchange.geminiQuote is string && v.spiciestExchange.geminiQuote.size() <= 400
+        && v.spiciestExchange.caption is string && v.spiciestExchange.caption.size() <= 200
+        && v.talkingPoints is list && v.talkingPoints.size() <= 8;
+    }
+
+    function isValidDebateSummary(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'topic',
+          'userStance',
+          'geminiStance',
+          'winner',
+          'headline',
+          'userAvg',
+          'geminiAvg',
+          'voiceName',
+          'judgeModel',
+          'durationSec',
+          'hasTranscript',
+          'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'topic',
+          'userStance',
+          'geminiStance',
+          'winner',
+          'headline',
+          'userAvg',
+          'geminiAvg',
+          'voiceName',
+          'judgeModel',
+          'durationSec',
+          'hasTranscript',
+          'createdAtMs'
+        ])
+        && data.ownerUid == request.auth.uid
+        && data.topic is string && data.topic.size() > 0 && data.topic.size() <= 240
+        && data.userStance is string && data.userStance.size() > 0 && data.userStance.size() <= 120
+        && data.geminiStance is string && data.geminiStance.size() > 0 && data.geminiStance.size() <= 120
+        && data.winner in ['USER', 'GEMINI', 'DRAW']
+        && data.headline is string && data.headline.size() <= 240
+        && isValidScore(data.userAvg)
+        && isValidScore(data.geminiAvg)
+        && data.voiceName is string && data.voiceName.size() > 0 && data.voiceName.size() <= 60
+        && data.judgeModel is string && isAllowedJudgeModel(data.judgeModel)
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 300
+        && data.hasTranscript is bool
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAtMs <= request.time.toMillis() + 60000;
+    }
+
+    function isValidDebateDetail(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'verdict',
+          'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'verdict',
+          'transcript',
+          'createdAtMs'
+        ])
+        && data.ownerUid == request.auth.uid
+        && isValidVerdict(data.verdict)
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAtMs <= request.time.toMillis() + 60000
+        && (!('transcript' in data) || (data.transcript is list && data.transcript.size() <= 200));
+    }
+
+    function isValidPreferences(data) {
+      return data.keys().hasOnly([
+          'voiceName',
+          'judgeModel',
+          'autoSaveHistory',
+          'saveTranscript',
+          'updatedAtMs'
+        ])
+        && (!('voiceName' in data) || (data.voiceName is string && data.voiceName.size() > 0 && data.voiceName.size() <= 60))
+        && (!('judgeModel' in data) || (data.judgeModel is string && isAllowedJudgeModel(data.judgeModel)))
+        && (!('autoSaveHistory' in data) || data.autoSaveHistory is bool)
+        && (!('saveTranscript' in data) || data.saveTranscript is bool)
+        && (!('updatedAtMs' in data) || (data.updatedAtMs is number && data.updatedAtMs > 0));
+    }
+
+    function isValidStats(data) {
+      return data.keys().hasOnly([
+          'totalDebates',
+          'wins',
+          'losses',
+          'draws',
+          'updatedAtMs'
+        ])
+        && (!('totalDebates' in data) || (data.totalDebates is int && data.totalDebates >= 0))
+        && (!('wins' in data) || (data.wins is int && data.wins >= 0))
+        && (!('losses' in data) || (data.losses is int && data.losses >= 0))
+        && (!('draws' in data) || (data.draws is int && data.draws >= 0))
+        && (!('updatedAtMs' in data) || (data.updatedAtMs is number && data.updatedAtMs > 0));
+    }
+
+    // Lightweight debate summaries used by the paginated History list.
+    match /users/{userId}/debates/{debateId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidDebateSummary(request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(userId);
+    }
+
+    // Full verdict and optional transcript payload fetched on demand per round.
+    match /users/{userId}/debateDetails/{debateId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidDebateDetail(request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(userId);
+    }
+
+    // Single preferences document per user.
+    match /users/{userId}/preferences/{prefId} {
+      allow read: if isOwner(userId) && prefId == 'default';
+      allow create, update: if isOwner(userId) && prefId == 'default' && isValidPreferences(request.resource.data);
+      allow delete: if isOwner(userId) && prefId == 'default';
+    }
+
+    // Single aggregate stats document per user (maintained atomically via writeBatch).
+    match /users/{userId}/meta/{docId} {
+      allow read: if isOwner(userId) && docId == 'stats';
+      allow create, update: if isOwner(userId) && docId == 'stats' && isValidStats(request.resource.data);
+      allow delete: if isOwner(userId) && docId == 'stats';
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
